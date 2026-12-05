@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 
 from app.services.comedy import make_script, render_video
 
@@ -261,7 +262,11 @@ async def render_project(project_id: str, request: Request):
         )
         if not scenes:
             return JSONResponse({"success": False, "message": "पहले Script Generate करें।"}, status_code=400)
-        path = render_video(project_id, projects[0]["title"], scenes, projects[0].get("quality") or "1080p", projects[0].get("duration_seconds") or 60)
+        path = await run_in_threadpool(
+            render_video, project_id, projects[0]["title"], scenes,
+            projects[0].get("quality") or "1080p",
+            projects[0].get("duration_seconds") or 60,
+        )
         return {"success": True, "download_url": f"/api/projects/{project_id}/download", "filename": path.name}
     except Exception as exc:
         return JSONResponse({"success": False, "message": str(exc)[:700]}, status_code=400)
