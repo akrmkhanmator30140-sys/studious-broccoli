@@ -31,7 +31,7 @@ footer{text-align:center;color:#9ca99f;padding:25px}
 <div id="scriptEditor" class="note">पहले Project चुनकर Load Saved Script दबाएँ।</div>
 <button class="full" onclick="saveEditedScript()">SAVE SCRIPT TO PROJECT</button>
 <p id="editScriptStatus" class="status"></p></section>
-<section class="card"><h3>🎥 Video Generator</h3><p>स्क्रिप्ट से हिंदी आवाज़ और टेक्स्ट-सीन MP4 तैयार करें।</p><label>Project चुनें</label><select id="renderProject"></select><button class="full" onclick="renderVideo()">CREATE MP4 VIDEO</button><div id="renderResult" class="status"></div></section>
+<section class="card"><h3>🎙️ Character Voice & Video Studio</h3><p>अपने Project के MP4 के लिए उपलब्ध मुफ्त Edge TTS आवाज़ चुनें। आवाज़ पूरे वीडियो में इस्तेमाल होगी।</p><label>Project चुनें</label><select id="renderProject"></select><label>Video Voice</label><select id="renderVoice"><option value="hi-IN-MadhurNeural">Hindi — Madhur (Male)</option><option value="hi-IN-SwaraNeural">Hindi — Swara (Female)</option><option value="ur-PK-AsadNeural">Urdu — Asad (Male)</option><option value="ur-PK-UzmaNeural">Urdu — Uzma (Female)</option><option value="en-IN-PrabhatNeural">English India — Prabhat (Male)</option><option value="en-IN-NeerjaNeural">English India — Neerja (Female)</option><option value="pa-IN-GurpreetNeural">Punjabi — Gurpreet (Male)</option><option value="pa-IN-OjaswiNeural">Punjabi — Ojaswi (Female)</option></select><button class="full" onclick="renderVideo()">CREATE MP4 VIDEO</button><div id="renderResult" class="status"></div></section>
 <section class="card"><h3>📁 My Projects</h3><button class="secondary" onclick="loadProjects()">REFRESH PROJECTS</button><div id="projectsList" class="note"></div></section>
 <section class="card"><h3>🌐 AI Websites</h3><p>20 AI वेबसाइटों को सीधे खोलें। इनकी मुफ्त सुविधाएँ/सीमाएँ वेबसाइट के अनुसार बदल सकती हैं।</p><button class="secondary" onclick="loadWebsites()">LOAD AI WEBSITES</button><div id="websitesList" class="note"></div></section>
 <section class="card"><h3>ℹ️ सिस्टम जानकारी</h3><p class="note">स्क्रिप्ट जनरेटर अभी offline template-based draft बनाता है, ChatGPT API नहीं। वीडियो में फिलहाल टेक्स्ट कार्ड और TTS आवाज़ होती है; AI-generated character images, lip-sync और cinematic clips शामिल नहीं हैं।</p><p class="note">MP4 बनाने के लिए Windows पर FFmpeg और इंटरनेट से Edge TTS voice की जरूरत है।</p></section>
@@ -94,7 +94,7 @@ async function saveEditedScript(){
 async function renderVideo(){
  const id=document.getElementById("renderProject").value;if(!id){alert("पहले Project बनाएँ।");return}
  const box=document.getElementById("renderResult");box.textContent="वीडियो बनाया जा रहा है। इसमें कुछ समय लग सकता है...";
- try{const d=await api("/api/projects/"+id+"/render",{method:"POST",body:"{}"});box.innerHTML="MP4 तैयार है: <a class='linkbtn' href='"+d.download_url+"'>DOWNLOAD VIDEO</a>"}catch(e){box.textContent=e.message}
+ try{const d=await api("/api/projects/"+id+"/render",{method:"POST",body:JSON.stringify({voice:document.getElementById("renderVoice").value})});box.innerHTML="MP4 तैयार है: <a class='linkbtn' href='"+d.download_url+"'>DOWNLOAD VIDEO</a>"}catch(e){box.textContent=e.message}
 }
 async function loadWebsites(){
  const box=document.getElementById("websitesList");box.textContent="लोड हो रहा है...";
