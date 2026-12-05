@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -417,6 +417,37 @@ async def delete_project_character(project_id: str, character_id: str, request: 
         return JSONResponse({"success": False, "message": "Character हटाया नहीं जा सका।"}, status_code=400)
 
 
+@app.post("/api/projects/{project_id}/music")
+async def upload_project_music(project_id: str, request: Request, music: UploadFile = File(...)):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        extension = Path(music.filename or "").suffix.lower()
+        if extension not in {".mp3", ".wav", ".m4a", ".ogg", ".aac"}:
+            return JSONResponse({"success": False, "message": "केवल MP3, WAV, M4A, OGG या AAC music file स्वीकार है।"}, status_code=400)
+        content = await music.read()
+        if not content or len(content) > 15 * 1024 * 1024:
+            return JSONResponse({"success": False, "message": "Music file खाली है या 15 MB से बड़ी है।"}, status_code=400)
+        folder = BASE_DIR / "output" / project_id
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / ("background_music" + extension)
+        for previous in folder.glob("background_music.*"):
+            if previous != target and previous.is_file():
+                previous.unlink()
+        target.write_bytes(content)
+        return {"success": True, "filename": target.name, "message": "Background music इस Project के लिए सेव हो गया।"}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Music upload नहीं हो पाया।"}, status_code=400)
+
+
 @app.post("/api/projects/{project_id}/render")
 async def render_project(project_id: str, request: Request):
     user, error = require_user(request)
@@ -438,11 +469,13 @@ async def render_project(project_id: str, request: Request):
             return JSONResponse({"success": False, "message": "पहले Script Generate करें।"}, status_code=400)
         render_options = await request.json()
         selected_voice = str(render_options.get("voice", "hi-IN-MadhurNeural"))[:80]
+        music_files = list((BASE_DIR / "output" / project_id).glob("background_music.*"))
+        music_path = str(music_files[0]) if music_files else None
         path = await run_in_threadpool(
             render_video, project_id, projects[0]["title"], scenes,
             projects[0].get("quality") or "1080p",
             projects[0].get("duration_seconds") or 60,
-            selected_voice,
+            selected_voice, music_path,
         )
         return {"success": True, "download_url": f"/api/projects/{project_id}/download", "subtitle_url": f"/api/projects/{project_id}/subtitles", "filename": path.name}
     except Exception as exc:
