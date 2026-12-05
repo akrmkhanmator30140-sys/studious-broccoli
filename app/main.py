@@ -327,10 +327,13 @@ async def render_project(project_id: str, request: Request):
         )
         if not scenes:
             return JSONResponse({"success": False, "message": "पहले Script Generate करें।"}, status_code=400)
+        render_options = await request.json()
+        selected_voice = str(render_options.get("voice", "hi-IN-MadhurNeural"))[:80]
         path = await run_in_threadpool(
             render_video, project_id, projects[0]["title"], scenes,
             projects[0].get("quality") or "1080p",
             projects[0].get("duration_seconds") or 60,
+            selected_voice,
         )
         return {"success": True, "download_url": f"/api/projects/{project_id}/download", "filename": path.name}
     except Exception as exc:
