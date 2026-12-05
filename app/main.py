@@ -243,6 +243,71 @@ async def generate_script(project_id: str, request: Request):
         return JSONResponse({"success": False, "message": "Script सेव नहीं हुई। comedy_scenes की RLS और permissions जाँचें।"}, status_code=400)
 
 
+@app.get("/api/projects/{project_id}/script")
+async def get_project_script(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id,title,topic,language,duration_seconds",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        scenes = sb_request(
+            f"/rest/v1/comedy_scenes?project_id=eq.{urllib.parse.quote(project_id)}&select=scene_number,dialogue,visual_prompt,duration_seconds&order=scene_number.asc",
+            token,
+        )
+        return {"success": True, "project": projects[0], "scenes": scenes or []}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Saved script लोड नहीं हुई।"}, status_code=400)
+
+
+@app.put("/api/projects/{project_id}/script")
+async def update_project_script(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        body = await request.json()
+        scenes = body.get("scenes")
+        if not isinstance(scenes, list) or not scenes or len(scenes) > 100:
+            return JSONResponse({"success": False, "message": "कम से कम 1 और अधिकतम 100 scenes रखें।"}, status_code=400)
+        clean_scenes = []
+        for index, scene in enumerate(scenes, start=1):
+            if not isinstance(scene, dict):
+                return JSONResponse({"success": False, "message": f"Scene {index} गलत है।"}, status_code=400)
+            dialogue = str(scene.get("dialogue", "")).strip()[:12000]
+            visual_prompt = str(scene.get("visual_prompt", "")).strip()[:2000]
+            try:
+                duration = int(scene.get("duration_seconds", 5))
+            except (TypeError, ValueError):
+                duration = 5
+            if not dialogue or duration < 1 or duration > 600:
+                return JSONResponse({"success": False, "message": f"Scene {index} में dialogue और 1–600 सेकंड की अवधि जरूरी है।"}, status_code=400)
+            clean_scenes.append({
+                "project_id": project_id,
+                "scene_number": index,
+                "dialogue": dialogue,
+                "visual_prompt": visual_prompt,
+                "duration_seconds": duration,
+            })
+        sb_request(f"/rest/v1/comedy_scenes?project_id=eq.{urllib.parse.quote(project_id)}", token, "DELETE")
+        saved = sb_request("/rest/v1/comedy_scenes", token, "POST", clean_scenes)
+        return {"success": True, "scenes_saved": len(saved or clean_scenes), "scenes": clean_scenes}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Script सेव नहीं हुई। Supabase comedy_scenes की RLS और permissions जाँचें।"}, status_code=400)
+
+
 @app.post("/api/projects/{project_id}/render")
 async def render_project(project_id: str, request: Request):
     user, error = require_user(request)
