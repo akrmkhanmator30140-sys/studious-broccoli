@@ -101,7 +101,39 @@ async def _make_voice(text: str, path: Path, voice: str):
     await communicate.save(str(path))
 
 
-def render_video(project_id: str, title: str, scenes: list, quality: str = "1080p", duration_seconds: int = 60, voice: str = "hi-IN-MadhurNeural", background_music: str | None = None):
+async def _make_character_voice(lines: list[str], output_path: Path, voice_map: dict, default_voice: str, ffmpeg: str, work_dir: Path):
+    import edge_tts
+    parts_dir = work_dir / "voice_parts"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    part_paths = []
+    for index, line in enumerate(lines, start=1):
+        line = line.strip()
+        if not line:
+            continue
+        speaker, separator, spoken = line.partition(":")
+        selected_voice = voice_map.get(speaker.strip(), default_voice) if separator else default_voice
+        text_to_speak = spoken.strip() if separator else line
+        if not text_to_speak:
+            continue
+        part_path = parts_dir / f"line_{index:04d}.mp3"
+        await edge_tts.Communicate(text=text_to_speak, voice=selected_voice).save(str(part_path))
+        part_paths.append(part_path)
+    if not part_paths:
+        await edge_tts.Communicate(text="वीडियो में आपका स्वागत है।", voice=default_voice).save(str(output_path))
+        return
+    concat_file = work_dir / "voice_parts.txt"
+    with concat_file.open("w", encoding="utf-8") as handle:
+        for part in part_paths:
+            handle.write(f"file '{part.as_posix()}'\\n")
+    result = subprocess.run(
+        [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", str(output_path)],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError("Character voice audio merge failed: " + (result.stderr[-800:] or "unknown error"))
+
+
+def render_video(project_id: str, title: str, scenes: list, quality: str = "1080p", duration_seconds: int = 60, voice: str = "hi-IN-MadhurNeural", background_music: str | None = None, character_voices: dict | None = None):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     project_dir = OUTPUT_DIR / str(project_id)
     project_dir.mkdir(parents=True, exist_ok=True)
@@ -119,9 +151,13 @@ def render_video(project_id: str, title: str, scenes: list, quality: str = "1080
         voice = "hi-IN-MadhurNeural"
     if not scenes:
         raise RuntimeError("पहले Script में कम से कम एक Scene सेव करें।")
-    all_dialogue = "\n\n".join(s.get("dialogue", "") for s in scenes)
+    all_lines = []
+    for scene in scenes:
+        all_lines.extend(str(scene.get("dialogue", "")).splitlines())
+        all_lines.append("")
     audio_path = project_dir / "voice.mp3"
-    asyncio.run(_make_voice(all_dialogue, audio_path, voice))
+    safe_voice_map = character_voices if isinstance(character_voices, dict) else {}
+    asyncio.run(_make_character_voice(all_lines, audio_path, safe_voice_map, voice, ffmpeg, project_dir))
 
     image_paths = []
     for index, scene in enumerate(scenes, start=1):
