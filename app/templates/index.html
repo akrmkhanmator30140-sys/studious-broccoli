@@ -160,7 +160,7 @@ async function deleteCharacter(id){
 async function renderVideo(){
  const id=document.getElementById("renderProject").value;if(!id){alert("पहले Project बनाएँ।");return}
  const box=document.getElementById("renderResult");box.textContent="वीडियो बनाया जा रहा है। इसमें कुछ समय लग सकता है...";
- try{const d=await api("/api/projects/"+id+"/render",{method:"POST",body:JSON.stringify({voice:document.getElementById("renderVoice").value})});box.innerHTML="MP4 तैयार है: <a class='linkbtn' href='"+d.download_url+"'>DOWNLOAD VIDEO</a>"}catch(e){box.textContent=e.message}
+ try{const d=await api("/api/projects/"+id+"/render",{method:"POST",body:JSON.stringify({voice:document.getElementById("renderVoice").value})});box.innerHTML="MP4 तैयार है: <a class='linkbtn' href='"+d.download_url+"'>DOWNLOAD VIDEO</a> &nbsp; <a class='linkbtn' href='"+d.subtitle_url+"'>DOWNLOAD SUBTITLES (.SRT)</a>"}catch(e){box.textContent=e.message}
 }
 async function loadWebsites(){
  const box=document.getElementById("websitesList");box.textContent="लोड हो रहा है...";
