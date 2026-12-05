@@ -1,0 +1,355 @@
+import base64
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
+from fastapi.templating import Jinja2Templates
+
+from app.services.comedy import make_script, render_video
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+app = FastAPI(title="AKRAM AI COMEDY STUDIO", version="2.0.0")
+templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
+
+AI_WEBSITES = [
+    {"name": "ChatGPT", "url": "https://chatgpt.com", "category": "Script"},
+    {"name": "Gemini", "url": "https://gemini.google.com", "category": "Script"},
+    {"name": "Microsoft Copilot", "url": "https://copilot.microsoft.com", "category": "Script"},
+    {"name": "DeepSeek", "url": "https://chat.deepseek.com", "category": "Script"},
+    {"name": "Perplexity", "url": "https://www.perplexity.ai", "category": "Research"},
+    {"name": "Google Flow", "url": "https://labs.google/fx/tools/flow", "category": "Video"},
+    {"name": "PixVerse", "url": "https://pixverse.ai", "category": "Video"},
+    {"name": "Pika", "url": "https://pika.art", "category": "Video"},
+    {"name": "Runway", "url": "https://runwayml.com", "category": "Video"},
+    {"name": "LTX Studio", "url": "https://ltx.studio", "category": "Video"},
+    {"name": "Leonardo AI", "url": "https://leonardo.ai", "category": "Image"},
+    {"name": "Ideogram", "url": "https://ideogram.ai", "category": "Image"},
+    {"name": "Speechma", "url": "https://speechma.com", "category": "Voice"},
+    {"name": "ElevenLabs", "url": "https://elevenlabs.io", "category": "Voice"},
+    {"name": "Fliki", "url": "https://fliki.ai", "category": "Video"},
+    {"name": "HeyGen", "url": "https://www.heygen.com", "category": "Video"},
+    {"name": "VEED", "url": "https://www.veed.io", "category": "Video"},
+    {"name": "Clipchamp", "url": "https://clipchamp.com", "category": "Video"},
+    {"name": "Canva", "url": "https://www.canva.com", "category": "Design"},
+    {"name": "CapCut", "url": "https://www.capcut.com", "category": "Editing"},
+]
+
+
+def sb_request(path: str, token: str, method="GET", payload=None):
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        raise RuntimeError("Supabase configuration .env में नहीं मिली।")
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        f"{SUPABASE_URL}{path}", data=body, method=method,
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Prefer": "return=representation",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=25) as response:
+        raw = response.read().decode("utf-8")
+        return json.loads(raw) if raw else None
+
+
+def is_browser_safe_key(key: str) -> bool:
+    # Only expose a publishable key or a legacy JWT whose role is anon.
+    if key.startswith("sb_publishable_"):
+        return True
+    if key.startswith("sb_secret_"):
+        return False
+    try:
+        parts = key.split(".")
+        if len(parts) != 3:
+            return False
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload.encode("ascii")))
+        return claims.get("role") == "anon"
+    except Exception:
+        return False
+
+
+def current_user(request: Request):
+    token = request.cookies.get("akram_session")
+    if not token:
+        return None
+    try:
+        user = sb_request("/auth/v1/user", token)
+        if not user.get("email_confirmed_at"):
+            return None
+        uid = user.get("id")
+        profiles = sb_request(
+            "/rest/v1/user_profiles?user_id=eq." + urllib.parse.quote(uid) +
+            "&select=user_id,email,full_name,role,approval_status",
+            token,
+        )
+        if not profiles or profiles[0].get("approval_status") != "approved":
+            return None
+        return {"id": uid, "email": user.get("email"), **profiles[0]}
+    except Exception:
+        return None
+
+
+def require_user(request: Request):
+    user = current_user(request)
+    if not user:
+        return None, JSONResponse({"success": False, "message": "Login या Owner Approval जरूरी है।"}, status_code=401)
+    return user, None
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request):
+    user = current_user(request)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    return templates.TemplateResponse(request=request, name="index.html", context={"studio_name": "AKRAM AI COMEDY STUDIO", "user": user})
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    if current_user(request):
+        return RedirectResponse("/", status_code=303)
+    public_key = SUPABASE_KEY if is_browser_safe_key(SUPABASE_KEY) else ""
+    return templates.TemplateResponse(
+        request=request, name="login.html",
+        context={"studio_name": "AKRAM AI COMEDY STUDIO", "supabase_url": SUPABASE_URL, "supabase_key": public_key},
+    )
+
+
+@app.post("/session")
+async def create_session(request: Request):
+    try:
+        data = await request.json()
+        token = data.get("access_token", "")
+        if not token:
+            return JSONResponse({"success": False, "message": "Access token नहीं मिला।"}, status_code=400)
+        user = sb_request("/auth/v1/user", token)
+        if not user.get("email_confirmed_at"):
+            return JSONResponse({"success": False, "message": "पहले Gmail verify करें।"}, status_code=401)
+        profiles = sb_request(
+            "/rest/v1/user_profiles?user_id=eq." + urllib.parse.quote(user["id"]) + "&select=role,approval_status",
+            token,
+        )
+        if not profiles or profiles[0].get("approval_status") != "approved":
+            return JSONResponse({"success": False, "message": "Owner Approval अभी बाकी है।"}, status_code=403)
+        response = JSONResponse({"success": True, "role": profiles[0].get("role")})
+        response.set_cookie("akram_session", token, httponly=True, secure=False, samesite="lax", max_age=3600, path="/")
+        return response
+    except urllib.error.HTTPError as exc:
+        return JSONResponse({"success": False, "message": "Supabase Login सत्यापन विफल हुआ।"}, status_code=401)
+    except Exception:
+        return JSONResponse({"success": False, "message": "Session बनाने में समस्या हुई।"}, status_code=400)
+
+
+@app.post("/logout")
+async def logout():
+    response = JSONResponse({"success": True})
+    response.delete_cookie("akram_session", path="/")
+    return response
+
+
+@app.get("/api/me")
+async def me(request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    return {"success": True, "user": {"name": user.get("full_name") or user.get("email"), "email": user.get("email"), "role": user.get("role")}}
+
+
+@app.get("/api/websites")
+async def websites(request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    return {"success": True, "websites": AI_WEBSITES}
+
+
+@app.get("/api/projects")
+async def list_projects(request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    try:
+        rows = sb_request(
+            "/rest/v1/comedy_projects?user_id=eq." + urllib.parse.quote(user["id"]) +
+            "&select=id,title,topic,language,duration_seconds,quality,status,created_at&order=created_at.desc",
+            request.cookies.get("akram_session"),
+        )
+        return {"success": True, "projects": rows or []}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Projects लोड नहीं हुए। Supabase RLS policies जाँचें।"}, status_code=400)
+
+
+@app.post("/api/projects")
+async def create_project(request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    try:
+        data = await request.json()
+        topic = str(data.get("topic", "")).strip()
+        language = str(data.get("language", "Hindi"))
+        quality = str(data.get("quality", "1080p"))
+        duration_value = data.get("duration", 60)
+        duration = int(duration_value)
+        if not topic:
+            return JSONResponse({"success": False, "message": "वीडियो का विषय लिखें।"}, status_code=400)
+        if duration < 10 or duration > 1800:
+            return JSONResponse({"success": False, "message": "अवधि 10 से 1800 सेकंड के बीच रखें।"}, status_code=400)
+        payload = {
+            "user_id": user["id"], "title": topic[:70], "topic": topic,
+            "language": language, "duration_seconds": duration, "quality": quality, "status": "draft",
+        }
+        rows = sb_request("/rest/v1/comedy_projects", request.cookies.get("akram_session"), "POST", payload)
+        return {"success": True, "project": rows[0]}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Project सेव नहीं हुआ। Supabase comedy_projects RLS/columns जाँचें।"}, status_code=400)
+
+
+@app.post("/api/projects/{project_id}/script")
+async def generate_script(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id,title,topic,language,duration_seconds",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        project = projects[0]
+        draft = make_script(project.get("topic") or project["title"], project.get("language") or "Hindi", project.get("duration_seconds") or 60)
+        sb_request(f"/rest/v1/comedy_scenes?project_id=eq.{urllib.parse.quote(project_id)}", token, "DELETE")
+        sb_request("/rest/v1/comedy_scenes", token, "POST", [
+            {"project_id": project_id, **scene} for scene in draft["scenes"]
+        ])
+        return {"success": True, "script": draft}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Script सेव नहीं हुई। comedy_scenes की RLS और permissions जाँचें।"}, status_code=400)
+
+
+@app.post("/api/projects/{project_id}/render")
+async def render_project(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id,title,quality,duration_seconds",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला।"}, status_code=404)
+        scenes = sb_request(
+            f"/rest/v1/comedy_scenes?project_id=eq.{urllib.parse.quote(project_id)}&select=scene_number,dialogue,visual_prompt,duration_seconds&order=scene_number.asc",
+            token,
+        )
+        if not scenes:
+            return JSONResponse({"success": False, "message": "पहले Script Generate करें।"}, status_code=400)
+        path = render_video(project_id, projects[0]["title"], scenes, projects[0].get("quality") or "1080p", projects[0].get("duration_seconds") or 60)
+        return {"success": True, "download_url": f"/api/projects/{project_id}/download", "filename": path.name}
+    except Exception as exc:
+        return JSONResponse({"success": False, "message": str(exc)[:700]}, status_code=400)
+
+
+@app.get("/api/projects/{project_id}/download")
+async def download_project(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        path = BASE_DIR / "output" / project_id / "final_video.mp4"
+        if not projects or not path.exists():
+            return JSONResponse({"success": False, "message": "वीडियो उपलब्ध नहीं है।"}, status_code=404)
+        return FileResponse(path, media_type="video/mp4", filename="AKRAM-COMEDY.mp4")
+    except Exception:
+        return JSONResponse({"success": False, "message": "डाउनलोड नहीं हो पाया।"}, status_code=400)
+
+
+# AKRAM_AI_PROVIDER_ROUTES_V1
+from fastapi import HTTPException as _AIHTTPException
+
+async def _ai_auth(request):
+    import inspect
+    result = current_user(request)
+    if inspect.isawaitable(result):
+        result = await result
+    if not result:
+        raise _AIHTTPException(status_code=401, detail="Please log in.")
+    return result
+
+@app.get("/api/ai/status")
+async def ai_status(request: Request):
+    await _ai_auth(request)
+    return {"configured": bool(os.getenv("OPENAI_API_KEY", "").strip()),
+            "text_model": os.getenv("OPENAI_TEXT_MODEL", "gpt-6.2-astra"),
+            "image_model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.5-flare"),
+            "features": {"script": True, "character_image": True,
+                         "voice": "local_edge_tts_existing",
+                         "lipsync": False, "cinematic_video": False}}
+
+@app.post("/api/ai/script")
+async def ai_script(request: Request):
+    await _ai_auth(request)
+    try:
+        body = await request.json()
+        topic = str(body.get("topic", "")).strip()[:1000]
+        language = str(body.get("language", "Hindi")).strip()[:40]
+        duration = int(body.get("duration_seconds", 60))
+        if not topic:
+            raise _AIHTTPException(status_code=400, detail="Topic is required.")
+        if duration < 15 or duration > 1800:
+            raise _AIHTTPException(status_code=400, detail="Duration must be 15 to 1800 seconds.")
+        from app.services.ai_engine import generate_script
+        return generate_script(topic, language, duration)
+    except _AIHTTPException:
+        raise
+    except Exception as exc:
+        raise _AIHTTPException(status_code=503, detail=str(exc))
+
+@app.get("/api/ai/character-image-file/{filename}")
+async def ai_character_image_file(filename: str, request: Request):
+    await _ai_auth(request)
+    from pathlib import Path as _AIPath
+    from fastapi.responses import FileResponse as _AIFileResponse
+    safe = _AIPath(filename).name
+    target = BASE_DIR / "output" / "characters" / safe
+    if not target.is_file():
+        raise _AIHTTPException(status_code=404, detail="Image not found.")
+    return _AIFileResponse(str(target), media_type="image/png")
+
+@app.post("/api/ai/character-image")
+async def ai_character_image(request: Request):
+    await _ai_auth(request)
+    try:
+        body = await request.json()
+        prompt = str(body.get("prompt", "")).strip()[:2000]
+        if len(prompt) < 5:
+            raise _AIHTTPException(status_code=400, detail="Character description is required.")
+        from app.services.ai_engine import generate_character_image
+        return generate_character_image(prompt)
+    except _AIHTTPException:
+        raise
+    except Exception as exc:
+        raise _AIHTTPException(status_code=503, detail=str(exc))
+

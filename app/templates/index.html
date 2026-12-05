@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AKRAM AI COMEDY STUDIO</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071710;color:#fff;font-family:Arial,sans-serif}header{background:#10291e;padding:20px;border-bottom:2px solid #c9a84c;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;color:#e8ca70;font-size:24px}header p{color:#c6c6c6;margin:7px 0 0}.container{max-width:1180px;margin:auto;padding:20px}
+.welcome{background:linear-gradient(120deg,#123b29,#10251c);padding:24px;border:1px solid #b99a48;border-radius:14px;margin-bottom:18px}
+h2,h3{color:#e8ca70}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}.card{background:#10251c;border:1px solid #806b36;border-radius:12px;padding:19px}
+label{display:block;margin:13px 0 7px;color:#e8ca70}input,select,textarea{width:100%;padding:12px;border-radius:7px;border:1px solid #9d8548;background:#071710;color:white;font-size:15px}textarea{min-height:90px;resize:vertical}
+button,.linkbtn{display:inline-block;background:#c9a84c;color:#071710;border:0;padding:12px 17px;border-radius:7px;font-weight:bold;cursor:pointer;margin-top:12px;text-decoration:none}
+button:hover,.linkbtn:hover{background:#f0d47d}.full{width:100%}.secondary{background:#244c38;color:#fff;border:1px solid #9d8548}.note{color:#b8c5bd;font-size:13px;line-height:1.6}.status{color:#e8ca70;white-space:pre-wrap;line-height:1.5}
+.listitem{padding:12px;border:1px solid #66572f;border-radius:8px;margin:9px 0;background:#0b1d14}.listitem a{color:#e8ca70}.hidden{display:none}
+footer{text-align:center;color:#9ca99f;padding:25px}
+@media(max-width:600px){header h1{font-size:20px}.container{padding:12px}}
+</style></head><body>
+<header><div><h1>AKRAM AI COMEDY STUDIO</h1><p>AI Comedy Video Creator | Script • Voice • Video</p></div><div><span id="userLabel" class="note"></span><button class="secondary" onclick="logout()">LOGOUT</button></div></header>
+<div class="container">
+<section class="welcome"><h2>Welcome to Your Studio</h2><p>अपना नया Comedy Video Project शुरू करें।</p><p>Script • Voice • Characters • Video • Subtitles</p><p class="note">स्थानीय मोड: स्क्रिप्ट ड्राफ्ट + हिंदी TTS आवाज़ + टेक्स्ट-सीन MP4। वास्तविक AI चित्र/क्लिप के लिए बाहरी AI सेवा और उसके नियम लागू होंगे।</p></section>
+<div class="grid">
+<section class="card"><h3>🎬 नया वीडियो प्रोजेक्ट</h3>
+<label>वीडियो का विषय</label><textarea id="topic" placeholder="जैसे: दो दोस्तों की मजेदार कॉमेडी"></textarea>
+<label>वीडियो की भाषा</label><select id="language"><option>Hindi</option><option>Hinglish</option><option>Urdu</option><option>English</option><option>Haryanvi</option><option>Punjabi</option><option>Mewati</option></select>
+<label>वीडियो की अवधि</label><select id="duration"><option value="30">30 सेकंड</option><option value="60">1 मिनट</option><option value="120">2 मिनट</option><option value="180">3 मिनट</option><option value="300">5 मिनट</option><option value="600">10 मिनट</option><option value="900">15 मिनट</option><option value="1200">20 मिनट</option><option value="1800">30 मिनट</option></select>
+<label>वीडियो क्वालिटी</label><select id="quality"><option>1080p</option><option>720p</option><option>4K (जहाँ उपलब्ध हो)</option></select>
+<button class="full" onclick="createProject()">CREATE NEW PROJECT</button><p id="message" class="status">पहले विषय भरें और नया प्रोजेक्ट बनाएँ।</p></section>
+<section class="card"><h3>🧠 AI Script Generator</h3><p>अपने प्रोजेक्ट की शुरुआती कॉमेडी स्क्रिप्ट बनाएँ।</p><label>Project चुनें</label><select id="scriptProject"></select><button class="full" onclick="generateScript()">GENERATE SCRIPT</button><div id="scriptResult" class="note"></div></section>
+<section class="card"><h3>🎥 Video Generator</h3><p>स्क्रिप्ट से हिंदी आवाज़ और टेक्स्ट-सीन MP4 तैयार करें।</p><label>Project चुनें</label><select id="renderProject"></select><button class="full" onclick="renderVideo()">CREATE MP4 VIDEO</button><div id="renderResult" class="status"></div></section>
+<section class="card"><h3>📁 My Projects</h3><button class="secondary" onclick="loadProjects()">REFRESH PROJECTS</button><div id="projectsList" class="note"></div></section>
+<section class="card"><h3>🌐 AI Websites</h3><p>20 AI वेबसाइटों को सीधे खोलें। इनकी मुफ्त सुविधाएँ/सीमाएँ वेबसाइट के अनुसार बदल सकती हैं।</p><button class="secondary" onclick="loadWebsites()">LOAD AI WEBSITES</button><div id="websitesList" class="note"></div></section>
+<section class="card"><h3>ℹ️ सिस्टम जानकारी</h3><p class="note">स्क्रिप्ट जनरेटर अभी offline template-based draft बनाता है, ChatGPT API नहीं। वीडियो में फिलहाल टेक्स्ट कार्ड और TTS आवाज़ होती है; AI-generated character images, lip-sync और cinematic clips शामिल नहीं हैं।</p><p class="note">MP4 बनाने के लिए Windows पर FFmpeg और इंटरनेट से Edge TTS voice की जरूरत है।</p></section>
+</div></div><footer>AKRAM AI COMEDY STUDIO © 2026</footer>
+<script>
+let projects=[];
+async function api(url,options={}){const r=await fetch(url,{headers:{"Content-Type":"application/json",...(options.headers||{})},...options});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.message||"Server error");return d}
+async function init(){try{const d=await api("/api/me");document.getElementById("userLabel").textContent=d.user.name+" • "+d.user.role;await loadProjects()}catch(e){window.location.replace("/login")}}
+async function createProject(){
+ const topic=document.getElementById("topic").value.trim();if(!topic){document.getElementById("message").textContent="कृपया पहले वीडियो का विषय लिखें।";return}
+ try{const d=await api("/api/projects",{method:"POST",body:JSON.stringify({topic,language:document.getElementById("language").value,duration:document.getElementById("duration").value,quality:document.getElementById("quality").value})});document.getElementById("message").textContent="Project सेव हो गया: "+d.project.title;await loadProjects()}catch(e){document.getElementById("message").textContent=e.message}
+}
+async function loadProjects(){
+ try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
+ const list=document.getElementById("projectsList");list.innerHTML=projects.length?"": "अभी कोई प्रोजेक्ट नहीं है।";projects.forEach(p=>{const div=document.createElement("div");div.className="listitem";div.textContent=p.title+" | "+p.language+" | "+p.status;list.appendChild(div)})}catch(e){document.getElementById("projectsList").textContent=e.message}
+}
+async function generateScript(){
+ const id=document.getElementById("scriptProject").value;if(!id){alert("पहले Project बनाएँ।");return}
+ const box=document.getElementById("scriptResult");box.textContent="स्क्रिप्ट बनाई जा रही है...";
+ try{const d=await api("/api/projects/"+id+"/script",{method:"POST",body:"{}"});box.textContent=d.script.script+"\n\n"+d.script.notice}catch(e){box.textContent=e.message}
+}
+async function renderVideo(){
+ const id=document.getElementById("renderProject").value;if(!id){alert("पहले Project बनाएँ।");return}
+ const box=document.getElementById("renderResult");box.textContent="वीडियो बनाया जा रहा है। इसमें कुछ समय लग सकता है...";
+ try{const d=await api("/api/projects/"+id+"/render",{method:"POST",body:"{}"});box.innerHTML="MP4 तैयार है: <a class='linkbtn' href='"+d.download_url+"'>DOWNLOAD VIDEO</a>"}catch(e){box.textContent=e.message}
+}
+async function loadWebsites(){
+ const box=document.getElementById("websitesList");box.textContent="लोड हो रहा है...";
+ try{const d=await api("/api/websites");box.innerHTML="";d.websites.forEach(w=>{const div=document.createElement("div");div.className="listitem";const a=document.createElement("a");a.href=w.url;a.target="_blank";a.rel="noopener";a.textContent=w.name+" — "+w.category;div.appendChild(a);box.appendChild(div)})}catch(e){box.textContent=e.message}
+}
+async function logout(){try{await fetch("/logout",{method:"POST"})}finally{window.location.replace("/login")}}
+init();
+</script>
+<!-- AKRAM_AI_PANEL_V1 -->
+<section class="panel" style="margin:24px 0;padding:20px;border:1px solid #c9a84c;border-radius:14px;background:#10291e">
+  <h2 style="color:#e8ca70">AI CREATION STUDIO</h2>
+  <p id="akAiStatus" style="color:#ddd">AI API status loading...</p>
+  <h3 style="color:#e8ca70">AI Script Generator</h3>
+  <input id="akAiTopic" placeholder="Comedy topic लिखें" style="width:100%;padding:12px;margin:8px 0">
+  <select id="akAiLanguage" style="padding:10px;margin:8px 0"><option>Hindi</option><option>Hinglish</option><option>Urdu</option><option>English</option><option>Haryanvi</option><option>Punjabi</option><option>Mewati</option></select>
+  <input id="akAiDuration" type="number" min="15" max="1800" value="60" style="width:100px;padding:10px">
+  <button onclick="akGenerateScript()" style="padding:11px 18px;margin:8px;background:#c9a84c;border:0;border-radius:7px;font-weight:bold">GENERATE REAL AI SCRIPT</button>
+  <pre id="akAiScript" style="white-space:pre-wrap;color:white;background:#071710;padding:12px;border-radius:8px"></pre>
+  <h3 style="color:#e8ca70">AI Character Image Generator</h3>
+  <textarea id="akAiCharacter" placeholder="Character का पूरा हुलिया लिखें..." style="width:100%;min-height:80px;padding:12px"></textarea>
+  <button onclick="akGenerateCharacter()" style="padding:11px 18px;margin:8px;background:#c9a84c;border:0;border-radius:7px;font-weight:bold">GENERATE CHARACTER IMAGE</button>
+  <p id="akAiImageMessage" style="color:#ddd"></p><img id="akAiImage" style="display:none;max-width:320px;width:100%;border-radius:10px">
+</section>
+<script>
+async function akAiCall(path,body){
+ const r=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({detail:'Invalid server response'}));
+ if(!r.ok)throw new Error(d.detail||d.message||'Request failed');return d;
+}
+(async()=>{try{const s=await akAiCall('/api/ai/status');document.getElementById('akAiStatus').textContent=s.configured?'OpenAI API configured • Text: '+s.text_model+' • Image: '+s.image_model:'OpenAI API key not configured. Add OPENAI_API_KEY to .env to enable real generation.';}catch(e){document.getElementById('akAiStatus').textContent='AI status: '+e.message;}})();
+async function akGenerateScript(){
+ const out=document.getElementById('akAiScript');out.textContent='AI script is being generated...';
+ try{const d=await akAiCall('/api/ai/script',{topic:document.getElementById('akAiTopic').value,language:document.getElementById('akAiLanguage').value,duration_seconds:Number(document.getElementById('akAiDuration').value)});out.textContent=JSON.stringify(d,null,2);}
+ catch(e){out.textContent='Error: '+e.message;}
+}
+async function akGenerateCharacter(){
+ const msg=document.getElementById('akAiImageMessage');msg.textContent='Image is being generated...';
+ try{const d=await akAiCall('/api/ai/character-image',{prompt:document.getElementById('akAiCharacter').value});const im=document.getElementById('akAiImage');im.src=d.url+'?v='+Date.now();im.style.display='block';msg.textContent='Saved: '+d.filename;}
+ catch(e){msg.textContent='Error: '+e.message;}
+}
+</script>
+
+</body></html>
