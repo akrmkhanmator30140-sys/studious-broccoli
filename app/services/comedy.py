@@ -101,7 +101,7 @@ async def _make_voice(text: str, path: Path, voice: str):
     await communicate.save(str(path))
 
 
-def render_video(project_id: str, title: str, scenes: list, quality: str = "1080p", duration_seconds: int = 60, voice: str = "hi-IN-MadhurNeural"):
+def render_video(project_id: str, title: str, scenes: list, quality: str = "1080p", duration_seconds: int = 60, voice: str = "hi-IN-MadhurNeural", background_music: str | None = None):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     project_dir = OUTPUT_DIR / str(project_id)
     project_dir.mkdir(parents=True, exist_ok=True)
@@ -156,7 +156,16 @@ def render_video(project_id: str, title: str, scenes: list, quality: str = "1080
     scale = "3840:2160" if quality.startswith("4K") else ("1280:720" if quality == "720p" else "1920:1080")
     command = [
         ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_path),
-        "-i", str(audio_path), "-vf", f"scale={scale}:force_original_aspect_ratio=decrease,pad={scale}:(ow-iw)/2:(oh-ih)/2",
+        "-i", str(audio_path)
+    ]
+    if background_music and Path(background_music).is_file():
+        command += [
+            "-stream_loop", "-1", "-i", str(background_music),
+            "-filter_complex", "[1:a]volume=1.0[voice];[2:a]volume=0.14[music];[voice][music]amix=inputs=2:duration=first:dropout_transition=2[audio]",
+            "-map", "0:v", "-map", "[audio]"
+        ]
+    command += [
+        "-vf", f"scale={scale}:force_original_aspect_ratio=decrease,pad={scale}:(ow-iw)/2:(oh-ih)/2",
         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k", "-shortest", str(output_path)
     ]
