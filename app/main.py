@@ -444,9 +444,28 @@ async def render_project(project_id: str, request: Request):
             projects[0].get("duration_seconds") or 60,
             selected_voice,
         )
-        return {"success": True, "download_url": f"/api/projects/{project_id}/download", "filename": path.name}
+        return {"success": True, "download_url": f"/api/projects/{project_id}/download", "subtitle_url": f"/api/projects/{project_id}/subtitles", "filename": path.name}
     except Exception as exc:
         return JSONResponse({"success": False, "message": str(exc)[:700]}, status_code=400)
+
+
+@app.get("/api/projects/{project_id}/subtitles")
+async def download_project_subtitles(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        path = BASE_DIR / "output" / project_id / "subtitles.srt"
+        if not projects or not path.exists():
+            return JSONResponse({"success": False, "message": "Subtitles उपलब्ध नहीं हैं।"}, status_code=404)
+        return FileResponse(path, media_type="application/x-subrip", filename="AKRAM-COMEDY.srt")
+    except Exception:
+        return JSONResponse({"success": False, "message": "Subtitles डाउनलोड नहीं हुए।"}, status_code=400)
 
 
 @app.get("/api/projects/{project_id}/download")
