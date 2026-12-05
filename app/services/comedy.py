@@ -137,6 +137,21 @@ def render_video(project_id: str, title: str, scenes: list, quality: str = "1080
             f.write(f"duration {seconds_per_scene}\n")
         f.write(f"file '{image_paths[-1].as_posix()}'\n")
 
+    # Create a sidecar SRT subtitle file using the same scene timing as the slideshow.
+    subtitle_path = project_dir / "subtitles.srt"
+    def srt_time(value):
+        millis = int(round(value * 1000))
+        hours, millis = divmod(millis, 3600000)
+        minutes, millis = divmod(millis, 60000)
+        seconds, millis = divmod(millis, 1000)
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+    cursor = 0.0
+    with subtitle_path.open("w", encoding="utf-8") as subtitle_file:
+        for number, scene in enumerate(scenes, start=1):
+            end = cursor + seconds_per_scene
+            subtitle_file.write(f"{number}\\n{srt_time(cursor)} --> {srt_time(end)}\\n{scene.get('dialogue', '').strip()}\\n\\n")
+            cursor = end
+
     output_path = project_dir / "final_video.mp4"
     scale = "3840:2160" if quality.startswith("4K") else ("1280:720" if quality == "720p" else "1920:1080")
     command = [
