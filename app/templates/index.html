@@ -57,7 +57,7 @@ async function createProject(){
  try{const d=await api("/api/projects",{method:"POST",body:JSON.stringify({topic,language:document.getElementById("language").value,duration:document.getElementById("duration").value,quality:document.getElementById("quality").value})});document.getElementById("message").textContent="Project सेव हो गया: "+d.project.title;await loadProjects()}catch(e){document.getElementById("message").textContent=e.message}
 }
 async function loadProjects(){
- try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject","editScriptProject","characterProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
+ try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject","editScriptProject","characterProject","akAiProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
  const list=document.getElementById("projectsList");list.innerHTML=projects.length?"": "अभी कोई प्रोजेक्ट नहीं है।";projects.forEach(p=>{const div=document.createElement("div");div.className="listitem";div.textContent=p.title+" | "+p.language+" | "+p.status;list.appendChild(div)})}catch(e){document.getElementById("projectsList").textContent=e.message}
 }
 async function generateScript(){
@@ -193,6 +193,8 @@ init();
   <button onclick="akGenerateScript()" style="padding:11px 18px;margin:8px;background:#c9a84c;border:0;border-radius:7px;font-weight:bold">GENERATE REAL AI SCRIPT</button>
   <pre id="akAiScript" style="white-space:pre-wrap;color:white;background:#071710;padding:12px;border-radius:8px"></pre>
   <h3 style="color:#e8ca70">AI Character Image Generator</h3>
+  <label style="color:#ddd">Save image in Project</label>
+  <select id="akAiProject" style="width:100%;padding:10px;margin:8px 0"></select>
   <textarea id="akAiCharacter" placeholder="Character का पूरा हुलिया लिखें..." style="width:100%;min-height:80px;padding:12px"></textarea>
   <button onclick="akGenerateCharacter()" style="padding:11px 18px;margin:8px;background:#c9a84c;border:0;border-radius:7px;font-weight:bold">GENERATE CHARACTER IMAGE</button>
   <p id="akAiImageMessage" style="color:#ddd"></p><img id="akAiImage" style="display:none;max-width:320px;width:100%;border-radius:10px">
@@ -211,7 +213,7 @@ async function akGenerateScript(){
 }
 async function akGenerateCharacter(){
  const msg=document.getElementById('akAiImageMessage');msg.textContent='Image is being generated...';
- try{const d=await akAiCall('/api/ai/character-image',{prompt:document.getElementById('akAiCharacter').value});const im=document.getElementById('akAiImage');im.src=d.url+'?v='+Date.now();im.style.display='block';msg.textContent='Saved: '+d.filename;}
+ try{const projectId=document.getElementById('akAiProject').value;if(!projectId)throw new Error('पहले Project बनाएँ या चुनें।');const d=await akAiCall('/api/ai/character-image',{project_id:projectId,prompt:document.getElementById('akAiCharacter').value});const im=document.getElementById('akAiImage');im.src=d.url+'?v='+Date.now();im.style.display='block';document.getElementById('characterProject').value=projectId;document.getElementById('characterImageUrl').value=d.url;msg.textContent='Cloud में सेव: '+d.filename+' — अब Character Form में SAVE CHARACTER दबाएँ।';}
  catch(e){msg.textContent='Error: '+e.message;}
 }
 </script>
