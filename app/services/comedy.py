@@ -101,7 +101,7 @@ async def _make_voice(text: str, path: Path, voice: str):
     await communicate.save(str(path))
 
 
-def render_video(project_id: str, title: str, scenes: list, quality: str = "1080p", duration_seconds: int = 60):
+def render_video(project_id: str, title: str, scenes: list, quality: str = "1080p", duration_seconds: int = 60, voice: str = "hi-IN-MadhurNeural"):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     project_dir = OUTPUT_DIR / str(project_id)
     project_dir.mkdir(parents=True, exist_ok=True)
@@ -114,7 +114,11 @@ def render_video(project_id: str, title: str, scenes: list, quality: str = "1080
     except ImportError:
         raise RuntimeError("Voice बनाने के लिए edge-tts install करें: python -m pip install edge-tts")
 
-    voice = "hi-IN-MadhurNeural"
+    allowed_voices = {"hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "ur-PK-AsadNeural", "ur-PK-UzmaNeural", "en-IN-PrabhatNeural", "en-IN-NeerjaNeural", "pa-IN-GurpreetNeural", "pa-IN-OjaswiNeural"}
+    if voice not in allowed_voices:
+        voice = "hi-IN-MadhurNeural"
+    if not scenes:
+        raise RuntimeError("पहले Script में कम से कम एक Scene सेव करें।")
     all_dialogue = "\n\n".join(s.get("dialogue", "") for s in scenes)
     audio_path = project_dir / "voice.mp3"
     asyncio.run(_make_voice(all_dialogue, audio_path, voice))
