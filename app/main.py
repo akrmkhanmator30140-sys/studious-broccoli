@@ -471,11 +471,21 @@ async def render_project(project_id: str, request: Request):
         selected_voice = str(render_options.get("voice", "hi-IN-MadhurNeural"))[:80]
         music_files = list((BASE_DIR / "output" / project_id).glob("background_music.*"))
         music_path = str(music_files[0]) if music_files else None
+        character_voices = {}
+        try:
+            saved_characters = sb_request(
+                f"/rest/v1/comedy_characters?project_id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=name,voice",
+                token,
+            )
+            character_voices = {item["name"]: item["voice"] for item in (saved_characters or [])}
+        except Exception:
+            # Existing projects can still render if the optional character migration has not been applied.
+            character_voices = {}
         path = await run_in_threadpool(
             render_video, project_id, projects[0]["title"], scenes,
             projects[0].get("quality") or "1080p",
             projects[0].get("duration_seconds") or 60,
-            selected_voice, music_path,
+            selected_voice, music_path, character_voices,
         )
         return {"success": True, "download_url": f"/api/projects/{project_id}/download", "subtitle_url": f"/api/projects/{project_id}/subtitles", "filename": path.name}
     except Exception as exc:
