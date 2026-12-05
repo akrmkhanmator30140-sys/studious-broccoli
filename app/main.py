@@ -8,11 +8,12 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, UploadFile, File
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from app.services.comedy import make_script, render_video
+from app.services.storage import upload_object, download_object, StorageError
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -436,6 +437,8 @@ async def upload_project_music(project_id: str, request: Request, music: UploadF
         content = await music.read()
         if not content or len(content) > 15 * 1024 * 1024:
             return JSONResponse({"success": False, "message": "Music file खाली है या 15 MB से बड़ी है।"}, status_code=400)
+        object_path = f"{user['id']}/{project_id}/background_music{extension}"
+        upload_object(SUPABASE_URL, SUPABASE_KEY, token, object_path, content, music.content_type or "audio/mpeg")
         folder = BASE_DIR / "output" / project_id
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / ("background_music" + extension)
@@ -443,7 +446,7 @@ async def upload_project_music(project_id: str, request: Request, music: UploadF
             if previous != target and previous.is_file():
                 previous.unlink()
         target.write_bytes(content)
-        return {"success": True, "filename": target.name, "message": "Background music इस Project के लिए सेव हो गया।"}
+        return {"success": True, "filename": target.name, "message": "Background music Supabase Cloud में सुरक्षित सेव हो गया।"}
     except Exception:
         return JSONResponse({"success": False, "message": "Music upload नहीं हो पाया।"}, status_code=400)
 
@@ -469,8 +472,21 @@ async def render_project(project_id: str, request: Request):
             return JSONResponse({"success": False, "message": "पहले Script Generate करें।"}, status_code=400)
         render_options = await request.json()
         selected_voice = str(render_options.get("voice", "hi-IN-MadhurNeural"))[:80]
-        music_files = list((BASE_DIR / "output" / project_id).glob("background_music.*"))
+        output_folder = BASE_DIR / "output" / project_id
+        output_folder.mkdir(parents=True, exist_ok=True)
+        music_files = list(output_folder.glob("background_music.*"))
         music_path = str(music_files[0]) if music_files else None
+        if not music_path:
+            for extension in (".mp3", ".wav", ".m4a", ".ogg", ".aac"):
+                object_path = f"{user['id']}/{project_id}/background_music{extension}"
+                try:
+                    music_bytes = download_object(SUPABASE_URL, SUPABASE_KEY, token, object_path)
+                    cached_music = output_folder / ("background_music" + extension)
+                    cached_music.write_bytes(music_bytes)
+                    music_path = str(cached_music)
+                    break
+                except StorageError:
+                    continue
         character_voices = {}
         try:
             saved_characters = sb_request(
@@ -487,7 +503,15 @@ async def render_project(project_id: str, request: Request):
             projects[0].get("duration_seconds") or 60,
             selected_voice, music_path, character_voices,
         )
-        return {"success": True, "download_url": f"/api/projects/{project_id}/download", "subtitle_url": f"/api/projects/{project_id}/subtitles", "filename": path.name}
+        subtitle_path = path.parent / "subtitles.srt"
+        upload_object(SUPABASE_URL, SUPABASE_KEY, token,
+                      f"{user['id']}/{project_id}/final_video.mp4",
+                      path.read_bytes(), "video/mp4")
+        if subtitle_path.is_file():
+            upload_object(SUPABASE_URL, SUPABASE_KEY, token,
+                          f"{user['id']}/{project_id}/subtitles.srt",
+                          subtitle_path.read_bytes(), "application/x-subrip")
+        return {"success": True, "download_url": f"/api/projects/{project_id}/download", "subtitle_url": f"/api/projects/{project_id}/subtitles", "filename": path.name, "storage": "Supabase Cloud"}
     except Exception as exc:
         return JSONResponse({"success": False, "message": str(exc)[:700]}, status_code=400)
 
@@ -503,10 +527,12 @@ async def download_project_subtitles(project_id: str, request: Request):
             f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
             token,
         )
-        path = BASE_DIR / "output" / project_id / "subtitles.srt"
-        if not projects or not path.exists():
+        if not projects:
             return JSONResponse({"success": False, "message": "Subtitles उपलब्ध नहीं हैं।"}, status_code=404)
-        return FileResponse(path, media_type="application/x-subrip", filename="AKRAM-COMEDY.srt")
+        content = download_object(SUPABASE_URL, SUPABASE_KEY, token,
+                                  f"{user['id']}/{project_id}/subtitles.srt")
+        return Response(content, media_type="application/x-subrip",
+                        headers={"Content-Disposition": 'attachment; filename="AKRAM-COMEDY.srt"'})
     except Exception:
         return JSONResponse({"success": False, "message": "Subtitles डाउनलोड नहीं हुए।"}, status_code=400)
 
@@ -522,10 +548,12 @@ async def download_project(project_id: str, request: Request):
             f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
             token,
         )
-        path = BASE_DIR / "output" / project_id / "final_video.mp4"
-        if not projects or not path.exists():
+        if not projects:
             return JSONResponse({"success": False, "message": "वीडियो उपलब्ध नहीं है।"}, status_code=404)
-        return FileResponse(path, media_type="video/mp4", filename="AKRAM-COMEDY.mp4")
+        content = download_object(SUPABASE_URL, SUPABASE_KEY, token,
+                                  f"{user['id']}/{project_id}/final_video.mp4")
+        return Response(content, media_type="video/mp4",
+                        headers={"Content-Disposition": 'attachment; filename="AKRAM-COMEDY.mp4"'})
     except Exception:
         return JSONResponse({"success": False, "message": "डाउनलोड नहीं हो पाया।"}, status_code=400)
 
@@ -571,27 +599,59 @@ async def ai_script(request: Request):
     except Exception as exc:
         raise _AIHTTPException(status_code=503, detail=str(exc))
 
-@app.get("/api/ai/character-image-file/{filename}")
-async def ai_character_image_file(filename: str, request: Request):
-    await _ai_auth(request)
-    from pathlib import Path as _AIPath
-    from fastapi.responses import FileResponse as _AIFileResponse
-    safe = _AIPath(filename).name
-    target = BASE_DIR / "output" / "characters" / safe
-    if not target.is_file():
-        raise _AIHTTPException(status_code=404, detail="Image not found.")
-    return _AIFileResponse(str(target), media_type="image/png")
+@app.get("/api/projects/{project_id}/character-image/{filename}")
+async def project_character_image(project_id: str, filename: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    safe = Path(filename).name
+    if safe != filename or not safe.lower().endswith(".png"):
+        raise _AIHTTPException(status_code=400, detail="Invalid image name.")
+    projects = sb_request(
+        f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+        token,
+    )
+    if not projects:
+        raise _AIHTTPException(status_code=404, detail="Project not found.")
+    try:
+        content = download_object(SUPABASE_URL, SUPABASE_KEY, token,
+                                  f"{user['id']}/{project_id}/characters/{safe}")
+        return Response(content, media_type="image/png",
+                        headers={"Cache-Control": "private, max-age=3600"})
+    except StorageError as exc:
+        raise _AIHTTPException(status_code=404, detail=str(exc))
 
 @app.post("/api/ai/character-image")
 async def ai_character_image(request: Request):
-    await _ai_auth(request)
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
     try:
         body = await request.json()
+        project_id = str(body.get("project_id", "")).strip()
         prompt = str(body.get("prompt", "")).strip()[:2000]
         if len(prompt) < 5:
             raise _AIHTTPException(status_code=400, detail="Character description is required.")
+        if not project_id:
+            raise _AIHTTPException(status_code=400, detail="Please select a project first.")
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        if not projects:
+            raise _AIHTTPException(status_code=404, detail="Project not found or not owned by you.")
         from app.services.ai_engine import generate_character_image
-        return generate_character_image(prompt)
+        generated = generate_character_image(prompt)
+        image_bytes = Path(generated["path"]).read_bytes()
+        filename = Path(generated["filename"]).name
+        object_path = f"{user['id']}/{project_id}/characters/{filename}"
+        upload_object(SUPABASE_URL, SUPABASE_KEY, token, object_path, image_bytes, "image/png")
+        image_url = f"/api/projects/{project_id}/character-image/{filename}"
+        return {"success": True, "filename": filename, "url": image_url,
+                "storage": "Supabase Cloud",
+                "message": "Image Cloud में सेव है। Character Form में URL भरकर Save Character करें।"}
     except _AIHTTPException:
         raise
     except Exception as exc:
