@@ -308,6 +308,115 @@ async def update_project_script(project_id: str, request: Request):
         return JSONResponse({"success": False, "message": "Script सेव नहीं हुई। Supabase comedy_scenes की RLS और permissions जाँचें।"}, status_code=400)
 
 
+@app.get("/api/projects/{project_id}/characters")
+async def list_project_characters(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        rows = sb_request(
+            f"/rest/v1/comedy_characters?project_id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id,name,role,description,voice,image_url,created_at&order=created_at.asc",
+            token,
+        )
+        return {"success": True, "characters": rows or []}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Characters लोड नहीं हुए। Supabase migration लागू करें।"}, status_code=400)
+
+
+@app.post("/api/projects/{project_id}/characters")
+async def create_project_character(project_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        data = await request.json()
+        name = str(data.get("name", "")).strip()[:80]
+        if not name:
+            return JSONResponse({"success": False, "message": "Character का नाम जरूरी है।"}, status_code=400)
+        allowed = {"hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "ur-PK-AsadNeural", "ur-PK-UzmaNeural", "en-IN-PrabhatNeural", "en-IN-NeerjaNeural", "pa-IN-GurpreetNeural", "pa-IN-OjaswiNeural"}
+        voice = str(data.get("voice", "hi-IN-MadhurNeural"))
+        if voice not in allowed:
+            voice = "hi-IN-MadhurNeural"
+        payload = {
+            "user_id": user["id"], "project_id": project_id, "name": name,
+            "role": str(data.get("role", "Supporting"))[:40],
+            "description": str(data.get("description", ""))[:3000],
+            "voice": voice, "image_url": str(data.get("image_url", ""))[:1500],
+        }
+        rows = sb_request("/rest/v1/comedy_characters", token, "POST", payload)
+        return {"success": True, "character": rows[0]}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Character सेव नहीं हुआ। Supabase migration और RLS जाँचें।"}, status_code=400)
+
+
+@app.put("/api/projects/{project_id}/characters/{character_id}")
+async def update_project_character(project_id: str, character_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        projects = sb_request(
+            f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id",
+            token,
+        )
+        if not projects:
+            return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
+        data = await request.json()
+        name = str(data.get("name", "")).strip()[:80]
+        if not name:
+            return JSONResponse({"success": False, "message": "Character का नाम जरूरी है।"}, status_code=400)
+        allowed = {"hi-IN-MadhurNeural", "hi-IN-SwaraNeural", "ur-PK-AsadNeural", "ur-PK-UzmaNeural", "en-IN-PrabhatNeural", "en-IN-NeerjaNeural", "pa-IN-GurpreetNeural", "pa-IN-OjaswiNeural"}
+        voice = str(data.get("voice", "hi-IN-MadhurNeural"))
+        if voice not in allowed:
+            voice = "hi-IN-MadhurNeural"
+        payload = {
+            "name": name, "role": str(data.get("role", "Supporting"))[:40],
+            "description": str(data.get("description", ""))[:3000],
+            "voice": voice, "image_url": str(data.get("image_url", ""))[:1500],
+            "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        }
+        rows = sb_request(
+            f"/rest/v1/comedy_characters?id=eq.{urllib.parse.quote(character_id)}&project_id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}",
+            token, "PATCH", payload,
+        )
+        if not rows:
+            return JSONResponse({"success": False, "message": "Character नहीं मिला।"}, status_code=404)
+        return {"success": True, "character": rows[0]}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Character अपडेट नहीं हुआ।"}, status_code=400)
+
+
+@app.delete("/api/projects/{project_id}/characters/{character_id}")
+async def delete_project_character(project_id: str, character_id: str, request: Request):
+    user, error = require_user(request)
+    if error:
+        return error
+    token = request.cookies.get("akram_session")
+    try:
+        rows = sb_request(
+            f"/rest/v1/comedy_characters?id=eq.{urllib.parse.quote(character_id)}&project_id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}",
+            token, "DELETE",
+        )
+        return {"success": True, "deleted": bool(rows)}
+    except Exception:
+        return JSONResponse({"success": False, "message": "Character हटाया नहीं जा सका।"}, status_code=400)
+
+
 @app.post("/api/projects/{project_id}/render")
 async def render_project(project_id: str, request: Request):
     user, error = require_user(request)
