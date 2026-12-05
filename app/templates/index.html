@@ -24,6 +24,13 @@ footer{text-align:center;color:#9ca99f;padding:25px}
 <label>वीडियो क्वालिटी</label><select id="quality"><option>1080p</option><option>720p</option><option>4K (जहाँ उपलब्ध हो)</option></select>
 <button class="full" onclick="createProject()">CREATE NEW PROJECT</button><p id="message" class="status">पहले विषय भरें और नया प्रोजेक्ट बनाएँ।</p></section>
 <section class="card"><h3>🧠 AI Script Generator</h3><p>अपने प्रोजेक्ट की शुरुआती कॉमेडी स्क्रिप्ट बनाएँ।</p><label>Project चुनें</label><select id="scriptProject"></select><button class="full" onclick="generateScript()">GENERATE SCRIPT</button><div id="scriptResult" class="note"></div></section>
+<section class="card"><h3>📝 Script Editor</h3>
+<p>सेव की हुई स्क्रिप्ट खोलें, हर सीन में बदलाव करें और Project में सेव करें।</p>
+<label>Project चुनें</label><select id="editScriptProject"></select>
+<button class="secondary full" onclick="loadSavedScript()">LOAD SAVED SCRIPT</button>
+<div id="scriptEditor" class="note">पहले Project चुनकर Load Saved Script दबाएँ।</div>
+<button class="full" onclick="saveEditedScript()">SAVE SCRIPT TO PROJECT</button>
+<p id="editScriptStatus" class="status"></p></section>
 <section class="card"><h3>🎥 Video Generator</h3><p>स्क्रिप्ट से हिंदी आवाज़ और टेक्स्ट-सीन MP4 तैयार करें।</p><label>Project चुनें</label><select id="renderProject"></select><button class="full" onclick="renderVideo()">CREATE MP4 VIDEO</button><div id="renderResult" class="status"></div></section>
 <section class="card"><h3>📁 My Projects</h3><button class="secondary" onclick="loadProjects()">REFRESH PROJECTS</button><div id="projectsList" class="note"></div></section>
 <section class="card"><h3>🌐 AI Websites</h3><p>20 AI वेबसाइटों को सीधे खोलें। इनकी मुफ्त सुविधाएँ/सीमाएँ वेबसाइट के अनुसार बदल सकती हैं।</p><button class="secondary" onclick="loadWebsites()">LOAD AI WEBSITES</button><div id="websitesList" class="note"></div></section>
@@ -38,13 +45,51 @@ async function createProject(){
  try{const d=await api("/api/projects",{method:"POST",body:JSON.stringify({topic,language:document.getElementById("language").value,duration:document.getElementById("duration").value,quality:document.getElementById("quality").value})});document.getElementById("message").textContent="Project सेव हो गया: "+d.project.title;await loadProjects()}catch(e){document.getElementById("message").textContent=e.message}
 }
 async function loadProjects(){
- try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
+ try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject","editScriptProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
  const list=document.getElementById("projectsList");list.innerHTML=projects.length?"": "अभी कोई प्रोजेक्ट नहीं है।";projects.forEach(p=>{const div=document.createElement("div");div.className="listitem";div.textContent=p.title+" | "+p.language+" | "+p.status;list.appendChild(div)})}catch(e){document.getElementById("projectsList").textContent=e.message}
 }
 async function generateScript(){
  const id=document.getElementById("scriptProject").value;if(!id){alert("पहले Project बनाएँ।");return}
  const box=document.getElementById("scriptResult");box.textContent="स्क्रिप्ट बनाई जा रही है...";
- try{const d=await api("/api/projects/"+id+"/script",{method:"POST",body:"{}"});box.textContent=d.script.script+"\n\n"+d.script.notice}catch(e){box.textContent=e.message}
+ try{const d=await api("/api/projects/"+id+"/script",{method:"POST",body:"{}"});box.textContent=d.script.script+"\n\n"+d.script.notice;document.getElementById("editScriptProject").value=id;renderScriptEditor(d.script.scenes);document.getElementById("editScriptStatus").textContent="नई Script Editor में खुल गई है। बदलाव करके Save दबाएँ।"}catch(e){box.textContent=e.message}
+}
+let editableScenes=[];
+function renderScriptEditor(scenes){
+ editableScenes=(scenes||[]).map((s,i)=>({scene_number:i+1,dialogue:s.dialogue||"",visual_prompt:s.visual_prompt||"",duration_seconds:Number(s.duration_seconds)||5}));
+ const box=document.getElementById("scriptEditor");box.innerHTML="";
+ if(!editableScenes.length){box.textContent="इस Project में अभी Script नहीं है। पहले Generate Script करें।";return}
+ editableScenes.forEach((scene,index)=>{
+  const card=document.createElement("div");card.className="listitem";
+  const heading=document.createElement("strong");heading.textContent="सीन "+(index+1);card.appendChild(heading);
+  for(const [field,labelText] of [["dialogue","Dialogue"],["visual_prompt","Visual Description"]]){
+   const label=document.createElement("label");label.textContent=labelText;card.appendChild(label);
+   const area=document.createElement("textarea");area.value=scene[field];area.dataset.field=field;card.appendChild(area);
+  }
+  const label=document.createElement("label");label.textContent="Scene Duration (seconds)";card.appendChild(label);
+  const duration=document.createElement("input");duration.type="number";duration.min="1";duration.max="600";duration.value=scene.duration_seconds;duration.dataset.field="duration_seconds";card.appendChild(duration);
+  const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="DELETE SCENE";remove.onclick=()=>{collectEditorScenes();editableScenes.splice(index,1);renderScriptEditor(editableScenes)};card.appendChild(remove);
+  box.appendChild(card);
+ });
+ const add=document.createElement("button");add.type="button";add.className="secondary";add.textContent="ADD SCENE";add.onclick=()=>{collectEditorScenes();editableScenes.push({dialogue:"",visual_prompt:"",duration_seconds:5});renderScriptEditor(editableScenes)};box.appendChild(add);
+}
+function collectEditorScenes(){
+ editableScenes=Array.from(document.getElementById("scriptEditor").querySelectorAll(".listitem")).map((card,i)=>({scene_number:i+1,dialogue:card.querySelector('[data-field="dialogue"]').value,visual_prompt:card.querySelector('[data-field="visual_prompt"]').value,duration_seconds:Number(card.querySelector('[data-field="duration_seconds"]').value)}));
+}
+async function loadSavedScript(){
+ const id=document.getElementById("editScriptProject").value;const status=document.getElementById("editScriptStatus");
+ if(!id){status.textContent="पहले Project बनाएँ।";return}
+ status.textContent="Saved script लोड हो रही है...";
+ try{const d=await api("/api/projects/"+id+"/script");renderScriptEditor(d.scenes);status.textContent=d.scenes.length+" scenes लोड हुए।"}
+ catch(e){status.textContent=e.message}
+}
+async function saveEditedScript(){
+ const id=document.getElementById("editScriptProject").value;const status=document.getElementById("editScriptStatus");
+ if(!id){status.textContent="पहले Project चुनें।";return}
+ collectEditorScenes();
+ if(!editableScenes.length){status.textContent="कम से कम एक Scene रखें।";return}
+ status.textContent="Script Project में सेव हो रही है...";
+ try{const d=await api("/api/projects/"+id+"/script",{method:"PUT",body:JSON.stringify({scenes:editableScenes})});renderScriptEditor(d.scenes);status.textContent=d.scenes_saved+" scenes Project में सेव हो गए।"}
+ catch(e){status.textContent=e.message}
 }
 async function renderVideo(){
  const id=document.getElementById("renderProject").value;if(!id){alert("पहले Project बनाएँ।");return}
