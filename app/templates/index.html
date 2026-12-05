@@ -31,6 +31,17 @@ footer{text-align:center;color:#9ca99f;padding:25px}
 <div id="scriptEditor" class="note">पहले Project चुनकर Load Saved Script दबाएँ।</div>
 <button class="full" onclick="saveEditedScript()">SAVE SCRIPT TO PROJECT</button>
 <p id="editScriptStatus" class="status"></p></section>
+<section class="card"><h3>🎭 Character Management</h3><p>हर Project के पात्र बनाएँ, उनका रोल, हुलिया, Voice और वैकल्पिक Image URL सेव करें।</p>
+<label>Project चुनें</label><select id="characterProject"></select>
+<button class="secondary full" onclick="loadCharacters()">LOAD CHARACTERS</button>
+<input id="characterId" type="hidden">
+<label>Character Name</label><input id="characterName" placeholder="जैसे: पप्पू">
+<label>Role</label><select id="characterRole"><option>Main Character</option><option>Supporting</option><option>Villain</option><option>Narrator</option><option>Guest</option></select>
+<label>Character Description / Appearance</label><textarea id="characterDescription" placeholder="चेहरा, कपड़े, उम्र का अंदाज़, स्वभाव और बोलने का तरीका..."></textarea>
+<label>Character Voice</label><select id="characterVoice"><option value="hi-IN-MadhurNeural">Hindi — Madhur (Male)</option><option value="hi-IN-SwaraNeural">Hindi — Swara (Female)</option><option value="ur-PK-AsadNeural">Urdu — Asad (Male)</option><option value="ur-PK-UzmaNeural">Urdu — Uzma (Female)</option><option value="en-IN-PrabhatNeural">English India — Prabhat (Male)</option><option value="en-IN-NeerjaNeural">English India — Neerja (Female)</option><option value="pa-IN-GurpreetNeural">Punjabi — Gurpreet (Male)</option><option value="pa-IN-OjaswiNeural">Punjabi — Ojaswi (Female)</option></select>
+<label>Character Image URL (optional)</label><input id="characterImageUrl" placeholder="https://...">
+<button class="full" onclick="saveCharacter()">SAVE CHARACTER</button><button class="secondary full" onclick="resetCharacterForm()">NEW CHARACTER</button>
+<p id="characterStatus" class="status"></p><div id="charactersList" class="note">Project चुनकर Load Characters दबाएँ।</div></section>
 <section class="card"><h3>🎙️ Character Voice & Video Studio</h3><p>अपने Project के MP4 के लिए उपलब्ध मुफ्त Edge TTS आवाज़ चुनें। आवाज़ पूरे वीडियो में इस्तेमाल होगी।</p><label>Project चुनें</label><select id="renderProject"></select><label>Video Voice</label><select id="renderVoice"><option value="hi-IN-MadhurNeural">Hindi — Madhur (Male)</option><option value="hi-IN-SwaraNeural">Hindi — Swara (Female)</option><option value="ur-PK-AsadNeural">Urdu — Asad (Male)</option><option value="ur-PK-UzmaNeural">Urdu — Uzma (Female)</option><option value="en-IN-PrabhatNeural">English India — Prabhat (Male)</option><option value="en-IN-NeerjaNeural">English India — Neerja (Female)</option><option value="pa-IN-GurpreetNeural">Punjabi — Gurpreet (Male)</option><option value="pa-IN-OjaswiNeural">Punjabi — Ojaswi (Female)</option></select><button class="full" onclick="renderVideo()">CREATE MP4 VIDEO</button><div id="renderResult" class="status"></div></section>
 <section class="card"><h3>📁 My Projects</h3><button class="secondary" onclick="loadProjects()">REFRESH PROJECTS</button><div id="projectsList" class="note"></div></section>
 <section class="card"><h3>🌐 AI Websites</h3><p>20 AI वेबसाइटों को सीधे खोलें। इनकी मुफ्त सुविधाएँ/सीमाएँ वेबसाइट के अनुसार बदल सकती हैं।</p><button class="secondary" onclick="loadWebsites()">LOAD AI WEBSITES</button><div id="websitesList" class="note"></div></section>
@@ -45,7 +56,7 @@ async function createProject(){
  try{const d=await api("/api/projects",{method:"POST",body:JSON.stringify({topic,language:document.getElementById("language").value,duration:document.getElementById("duration").value,quality:document.getElementById("quality").value})});document.getElementById("message").textContent="Project सेव हो गया: "+d.project.title;await loadProjects()}catch(e){document.getElementById("message").textContent=e.message}
 }
 async function loadProjects(){
- try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject","editScriptProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
+ try{const d=await api("/api/projects");projects=d.projects||[];for(const id of ["scriptProject","renderProject","editScriptProject","characterProject"]){const s=document.getElementById(id);s.innerHTML="";projects.forEach(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.title;s.appendChild(o)})}
  const list=document.getElementById("projectsList");list.innerHTML=projects.length?"": "अभी कोई प्रोजेक्ट नहीं है।";projects.forEach(p=>{const div=document.createElement("div");div.className="listitem";div.textContent=p.title+" | "+p.language+" | "+p.status;list.appendChild(div)})}catch(e){document.getElementById("projectsList").textContent=e.message}
 }
 async function generateScript(){
@@ -90,6 +101,61 @@ async function saveEditedScript(){
  status.textContent="Script Project में सेव हो रही है...";
  try{const d=await api("/api/projects/"+id+"/script",{method:"PUT",body:JSON.stringify({scenes:editableScenes})});renderScriptEditor(d.scenes);status.textContent=d.scenes_saved+" scenes Project में सेव हो गए।"}
  catch(e){status.textContent=e.message}
+}
+let savedCharacters=[];
+function resetCharacterForm(){
+ document.getElementById("characterId").value="";
+ for(const id of ["characterName","characterDescription","characterImageUrl"])document.getElementById(id).value="";
+ document.getElementById("characterRole").value="Supporting";
+ document.getElementById("characterVoice").value="hi-IN-MadhurNeural";
+}
+async function loadCharacters(){
+ const id=document.getElementById("characterProject").value;const status=document.getElementById("characterStatus");
+ if(!id){status.textContent="पहले Project चुनें।";return}
+ status.textContent="Characters लोड हो रहे हैं...";
+ try{
+  const d=await api("/api/projects/"+id+"/characters");savedCharacters=d.characters||[];
+  const box=document.getElementById("charactersList");box.innerHTML="";
+  if(!savedCharacters.length){box.textContent="इस Project में अभी Character नहीं है।";status.textContent="आप पहला Character बना सकते हैं।";return}
+  savedCharacters.forEach(ch=>{
+   const item=document.createElement("div");item.className="listitem";
+   const title=document.createElement("strong");title.textContent=ch.name+" — "+ch.role;item.appendChild(title);
+   const desc=document.createElement("p");desc.textContent=ch.description||"कोई विवरण नहीं";item.appendChild(desc);
+   const voice=document.createElement("p");voice.textContent="Voice: "+ch.voice;item.appendChild(voice);
+   if(ch.image_url){const link=document.createElement("a");link.href=ch.image_url;link.target="_blank";link.rel="noopener";link.textContent="Open Character Image";item.appendChild(link)}
+   const edit=document.createElement("button");edit.className="secondary";edit.textContent="EDIT";edit.onclick=()=>editCharacter(ch.id);item.appendChild(edit);
+   const del=document.createElement("button");del.className="secondary";del.textContent="DELETE";del.onclick=()=>deleteCharacter(ch.id);item.appendChild(del);
+   box.appendChild(item);
+  });
+  status.textContent=savedCharacters.length+" Characters loaded.";
+ }catch(e){status.textContent=e.message}
+}
+function editCharacter(id){
+ const ch=savedCharacters.find(x=>x.id===id);if(!ch)return;
+ document.getElementById("characterId").value=ch.id;
+ document.getElementById("characterName").value=ch.name;
+ document.getElementById("characterRole").value=ch.role;
+ document.getElementById("characterDescription").value=ch.description||"";
+ document.getElementById("characterVoice").value=ch.voice;
+ document.getElementById("characterImageUrl").value=ch.image_url||"";
+ document.getElementById("characterStatus").textContent="Character edit mode में है। बदलाव करके Save Character दबाएँ।";
+}
+async function saveCharacter(){
+ const project=document.getElementById("characterProject").value;
+ const id=document.getElementById("characterId").value;
+ const status=document.getElementById("characterStatus");
+ if(!project){status.textContent="पहले Project चुनें।";return}
+ const body={name:document.getElementById("characterName").value,role:document.getElementById("characterRole").value,description:document.getElementById("characterDescription").value,voice:document.getElementById("characterVoice").value,image_url:document.getElementById("characterImageUrl").value};
+ status.textContent="Character सेव हो रहा है...";
+ try{await api("/api/projects/"+project+"/characters"+(id?"/"+id:""),{method:id?"PUT":"POST",body:JSON.stringify(body)});resetCharacterForm();await loadCharacters();status.textContent="Character Project में सेव हो गया।"}
+ catch(e){status.textContent=e.message}
+}
+async function deleteCharacter(id){
+ const project=document.getElementById("characterProject").value;
+ if(!project)return;
+ if(!confirm("क्या यह Character हटाना चाहते हैं?"))return;
+ try{await api("/api/projects/"+project+"/characters/"+id,{method:"DELETE"});await loadCharacters()}
+ catch(e){document.getElementById("characterStatus").textContent=e.message}
 }
 async function renderVideo(){
  const id=document.getElementById("renderProject").value;if(!id){alert("पहले Project बनाएँ।");return}
