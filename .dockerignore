@@ -1,0 +1,13 @@
+
+.env
+.env.*
+.git
+.gitignore
+AI-UPGRADE-BACKUP/
+*.zip
+__pycache__/
+*.pyc
+.venv/
+venv/
+logs/
+output/
