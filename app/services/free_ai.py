@@ -100,7 +100,7 @@ def _gemini(prompt):
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.8, "responseMimeType": "application/json"},
         },
-        {},
+        {"x-goog-api-key": key},
     )
     candidates = data.get("candidates") or []
     parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
