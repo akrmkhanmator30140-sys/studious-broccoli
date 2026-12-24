@@ -253,7 +253,7 @@ async def generate_script(project_id: str, request: Request):
             )
             scenes = draft["scenes"]
             source = draft.get("provider", provider)
-            draft["script"] = "\\n\\n".join(
+            draft["script"] = "\n\n".join(
                 f"Scene {scene['scene_number']}: {scene['dialogue']}" for scene in scenes
             )
         clean_scenes = [
