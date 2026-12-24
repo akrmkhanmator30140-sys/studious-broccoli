@@ -95,7 +95,7 @@ def _gemini(prompt):
         raise FreeAIError("GEMINI_API_KEY is not configured.")
     model = urllib.parse.quote(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"), safe="-.")
     data = _post_json(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}",
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.8, "responseMimeType": "application/json"},
