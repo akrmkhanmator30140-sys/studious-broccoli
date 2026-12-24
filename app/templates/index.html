@@ -63,7 +63,7 @@ async function loadProjects(){
 async function generateScript(){
  const id=document.getElementById("scriptProject").value;if(!id){alert("पहले Project बनाएँ।");return}
  const box=document.getElementById("scriptResult");box.textContent="स्क्रिप्ट बनाई जा रही है...";
- try{const d=await api("/api/projects/"+id+"/script",{method:"POST",body:"{}"});box.textContent=d.script.script+"\n\n"+d.script.notice;document.getElementById("editScriptProject").value=id;renderScriptEditor(d.script.scenes);document.getElementById("editScriptStatus").textContent="नई Script Editor में खुल गई है। बदलाव करके Save दबाएँ।"}catch(e){box.textContent=e.message}
+ try{const d=await api("/api/projects/"+id+"/script",{method:"POST",body:JSON.stringify({provider:document.getElementById("scriptProvider").value})});box.textContent=d.script.script+"\n\n"+d.script.notice;document.getElementById("editScriptProject").value=id;renderScriptEditor(d.script.scenes);document.getElementById("editScriptStatus").textContent="नई Script Editor में खुल गई है। बदलाव करके Save दबाएँ।"}catch(e){box.textContent=e.message}
 }
 let editableScenes=[];
 function renderScriptEditor(scenes){
