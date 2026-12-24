@@ -25,7 +25,9 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 
 AI_WEBSITES = [
-    {"name": "ChatGPT", "url": "https://chatgpt.com", "category": "Script"},
+    {"name": "ChatGPT Free", "url": "https://chatgpt.com", "category": "Free Web AI"},
+    {"name": "Google AI Studio (Gemini API Key)", "url": "https://aistudio.google.com/app/apikey", "category": "Free API Key"},
+    {"name": "Groq Console (API Key)", "url": "https://console.groq.com/keys", "category": "Free API Key"},
     {"name": "Gemini", "url": "https://gemini.google.com", "category": "Script"},
     {"name": "Microsoft Copilot", "url": "https://copilot.microsoft.com", "category": "Script"},
     {"name": "DeepSeek", "url": "https://chat.deepseek.com", "category": "Script"},
@@ -226,6 +228,7 @@ async def generate_script(project_id: str, request: Request):
     if error:
         return error
     token = request.cookies.get("akram_session")
+    from app.services.free_ai import FreeAIError
     try:
         projects = sb_request(
             f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id,title,topic,language,duration_seconds",
@@ -234,12 +237,40 @@ async def generate_script(project_id: str, request: Request):
         if not projects:
             return JSONResponse({"success": False, "message": "Project नहीं मिला या अनुमति नहीं है।"}, status_code=404)
         project = projects[0]
-        draft = make_script(project.get("topic") or project["title"], project.get("language") or "Hindi", project.get("duration_seconds") or 60)
+        body = await request.json()
+        provider = str(body.get("provider", "auto")).lower()
+        if provider == "offline":
+            draft = make_script(project.get("topic") or project["title"], project.get("language") or "Hindi", project.get("duration_seconds") or 60)
+            scenes = draft["scenes"]
+            source = "offline"
+        else:
+            from app.services.free_ai import generate_script as generate_free_script
+            draft = generate_free_script(
+                project.get("topic") or project["title"],
+                project.get("language") or "Hindi",
+                project.get("duration_seconds") or 60,
+                provider,
+            )
+            scenes = draft["scenes"]
+            source = draft.get("provider", provider)
+            draft["script"] = "\n\n".join(
+                f"Scene {scene['scene_number']}: {scene['dialogue']}" for scene in scenes
+            )
+        clean_scenes = [
+            {"project_id": project_id, "scene_number": i,
+             "dialogue": str(scene.get("dialogue", "")),
+             "visual_prompt": str(scene.get("visual_prompt", "")),
+             "duration_seconds": int(scene.get("duration_seconds", 8))}
+            for i, scene in enumerate(scenes, 1)
+        ]
+        if not clean_scenes:
+            return JSONResponse({"success": False, "message": "AI ने कोई usable scene नहीं बनाया।"}, status_code=502)
         sb_request(f"/rest/v1/comedy_scenes?project_id=eq.{urllib.parse.quote(project_id)}", token, "DELETE")
-        sb_request("/rest/v1/comedy_scenes", token, "POST", [
-            {"project_id": project_id, **scene} for scene in draft["scenes"]
-        ])
+        sb_request("/rest/v1/comedy_scenes", token, "POST", clean_scenes)
+        draft["provider"] = source
         return {"success": True, "script": draft}
+    except FreeAIError as exc:
+        return JSONResponse({"success": False, "message": str(exc)}, status_code=503)
     except Exception:
         return JSONResponse({"success": False, "message": "Script सेव नहीं हुई। comedy_scenes की RLS और permissions जाँचें।"}, status_code=400)
 
@@ -573,9 +604,11 @@ async def _ai_auth(request):
 @app.get("/api/ai/status")
 async def ai_status(request: Request):
     await _ai_auth(request)
+    from app.services.free_ai import provider_status
     return {"configured": bool(os.getenv("OPENAI_API_KEY", "").strip()),
-            "text_model": os.getenv("OPENAI_TEXT_MODEL", "gpt-6.2-astra"),
-            "image_model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.5-flare"),
+            "text_model": os.getenv("OPENAI_TEXT_MODEL", "not_verified"),
+            "image_model": os.getenv("OPENAI_IMAGE_MODEL", "not_verified"),
+            "free_providers": provider_status(),
             "features": {"script": True, "character_image": True,
                          "voice": "local_edge_tts_existing",
                          "lipsync": False, "cinematic_video": False}}

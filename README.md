@@ -69,7 +69,17 @@ Review each migration and confirm it matches your Supabase project before applyi
 
 Character Image Generation uses the configured OpenAI Images API. It requires a valid `OPENAI_API_KEY` and a supported `OPENAI_IMAGE_MODEL`. API usage may incur charges; this is not a free image-generation service. Generated images are intended to be stored in the private Supabase bucket and can then be referenced in Character Management.
 
-### 5. Android app
+#### 5. Free-tier text AI providers
+
+The project supports optional Groq and Gemini API keys for AI script generation. Free-tier access, eligible models, rate limits, and availability depend on each provider and may change. Create keys from [Groq Console](https://console.groq.com/keys) and [Google AI Studio](https://aistudio.google.com/app/apikey), then add them as server-side environment variables:
+
+- `GROQ_API_KEY` (optional; default model `openai/gpt-oss-20b`)
+- `GEMINI_API_KEY` (optional; default model `gemini-2.5-flash`)
+- `GROQ_MODEL` and `GEMINI_MODEL` (optional overrides)
+
+The Dashboard's Script Generator can choose Auto, Groq, Gemini, or Offline Draft. Auto uses a configured provider; if none is configured, the app asks the user to select Offline Draft or configure a key. Provider keys must remain in Render environment variables or local `.env`; never put them in browser code or commit them. ChatGPT Free is available as an external website link, not as a callable API. ChatGPT and OpenAI API billing are separate. This free-tier integration currently covers text script generation only; it does not make image generation, lip-sync, or cinematic video generation free.
+
+### 6. Android app
 
 The Android Studio project is in `android/`. Open that folder in Android Studio and build using **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 
