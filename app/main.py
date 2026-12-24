@@ -228,6 +228,7 @@ async def generate_script(project_id: str, request: Request):
     if error:
         return error
     token = request.cookies.get("akram_session")
+    from app.services.free_ai import FreeAIError
     try:
         projects = sb_request(
             f"/rest/v1/comedy_projects?id=eq.{urllib.parse.quote(project_id)}&user_id=eq.{urllib.parse.quote(user['id'])}&select=id,title,topic,language,duration_seconds",
@@ -268,6 +269,8 @@ async def generate_script(project_id: str, request: Request):
         sb_request("/rest/v1/comedy_scenes", token, "POST", clean_scenes)
         draft["provider"] = source
         return {"success": True, "script": draft}
+    except FreeAIError as exc:
+        return JSONResponse({"success": False, "message": str(exc)}, status_code=503)
     except Exception:
         return JSONResponse({"success": False, "message": "Script सेव नहीं हुई। comedy_scenes की RLS और permissions जाँचें।"}, status_code=400)
 
