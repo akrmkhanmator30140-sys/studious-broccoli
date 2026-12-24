@@ -205,7 +205,7 @@ async function akAiCall(path,body){
  const d=await r.json().catch(()=>({detail:'Invalid server response'}));
  if(!r.ok)throw new Error(d.detail||d.message||'Request failed');return d;
 }
-(async()=>{try{const s=await akAiCall('/api/ai/status');document.getElementById('akAiStatus').textContent=s.configured?'OpenAI API configured • Text: '+s.text_model+' • Image: '+s.image_model:'OpenAI API key not configured. Add OPENAI_API_KEY to .env to enable real generation.';}catch(e){document.getElementById('akAiStatus').textContent='AI status: '+e.message;}})();
+(async()=>{try{const s=await akAiCall('/api/ai/status');const p=s.free_providers||{};document.getElementById('akAiStatus').textContent='Free AI API status — Groq: '+(p.groq&&p.groq.configured?'Connected':'API key needed')+'; Gemini: '+(p.gemini&&p.gemini.configured?'Connected':'API key needed')+'; Offline Draft: Ready. ChatGPT Free website can be opened from AI Websites, but is not an app API.';}catch(e){document.getElementById('akAiStatus').textContent='AI status: '+e.message;}})();
 async function akGenerateScript(){
  const out=document.getElementById('akAiScript');out.textContent='AI script is being generated...';
  try{const d=await akAiCall('/api/ai/script',{topic:document.getElementById('akAiTopic').value,language:document.getElementById('akAiLanguage').value,duration_seconds:Number(document.getElementById('akAiDuration').value)});out.textContent=JSON.stringify(d,null,2);}
