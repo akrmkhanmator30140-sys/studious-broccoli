@@ -25,7 +25,9 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 
 AI_WEBSITES = [
-    {"name": "ChatGPT", "url": "https://chatgpt.com", "category": "Script"},
+    {"name": "ChatGPT Free", "url": "https://chatgpt.com", "category": "Free Web AI"},
+    {"name": "Google AI Studio (Gemini API Key)", "url": "https://aistudio.google.com/app/apikey", "category": "Free API Key"},
+    {"name": "Groq Console (API Key)", "url": "https://console.groq.com/keys", "category": "Free API Key"},
     {"name": "Gemini", "url": "https://gemini.google.com", "category": "Script"},
     {"name": "Microsoft Copilot", "url": "https://copilot.microsoft.com", "category": "Script"},
     {"name": "DeepSeek", "url": "https://chat.deepseek.com", "category": "Script"},
