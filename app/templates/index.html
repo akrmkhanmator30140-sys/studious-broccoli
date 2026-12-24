@@ -23,7 +23,7 @@ footer{text-align:center;color:#9ca99f;padding:25px}
 <label>वीडियो की अवधि</label><select id="duration"><option value="30">30 सेकंड</option><option value="60">1 मिनट</option><option value="120">2 मिनट</option><option value="180">3 मिनट</option><option value="300">5 मिनट</option><option value="600">10 मिनट</option><option value="900">15 मिनट</option><option value="1200">20 मिनट</option><option value="1800">30 मिनट</option></select>
 <label>वीडियो क्वालिटी</label><select id="quality"><option>1080p</option><option>720p</option><option>4K (जहाँ उपलब्ध हो)</option></select>
 <button class="full" onclick="createProject()">CREATE NEW PROJECT</button><p id="message" class="status">पहले विषय भरें और नया प्रोजेक्ट बनाएँ।</p></section>
-<section class="card"><h3>🧠 AI Script Generator</h3><p>अपने प्रोजेक्ट की शुरुआती कॉमेडी स्क्रिप्ट बनाएँ।</p><label>Project चुनें</label><select id="scriptProject"></select><button class="full" onclick="generateScript()">GENERATE SCRIPT</button><div id="scriptResult" class="note"></div></section>
+<section class="card"><h3>🧠 Free AI Script Generator</h3><p>एक ही Project में मुफ्त API quota वाले AI से स्क्रिप्ट बनाएँ, या बिना API key Offline Draft चुनें।</p><label>Project चुनें</label><select id="scriptProject"></select><label>AI Provider</label><select id="scriptProvider"><option value="auto">Auto — configured free provider</option><option value="groq">Groq free tier</option><option value="gemini">Gemini free tier (if eligible)</option><option value="offline">Offline Draft — no API key</option></select><p class="note">Free API की limits provider account के अनुसार बदलती हैं। ChatGPT Free वेबसाइट अलग से AI Websites में खुलेगी; वह ऐप की API नहीं है।</p><button class="full" onclick="generateScript()">GENERATE & SAVE SCRIPT</button><div id="scriptResult" class="note"></div></section>
 <section class="card"><h3>📝 Script Editor</h3>
 <p>सेव की हुई स्क्रिप्ट खोलें, हर सीन में बदलाव करें और Project में सेव करें।</p>
 <label>Project चुनें</label><select id="editScriptProject"></select>
@@ -45,7 +45,7 @@ footer{text-align:center;color:#9ca99f;padding:25px}
 <section class="card"><h3>🎙️ Character Voice & Video Studio</h3><p>अपने Project के MP4 के लिए उपलब्ध मुफ्त Edge TTS आवाज़ चुनें। आवाज़ पूरे वीडियो में इस्तेमाल होगी।</p><label>Project चुनें</label><select id="renderProject"></select><label>Background Music (optional, MP3/WAV/M4A/OGG/AAC, max 15 MB)</label><input id="backgroundMusic" type="file" accept=".mp3,.wav,.m4a,.ogg,.aac,audio/*"><p class="note">Music को narration से धीमा रखा जाएगा। नया music upload करने पर पुराने Project music की जगह लेगा।</p>
 <label>Video Voice</label><select id="renderVoice"><option value="hi-IN-MadhurNeural">Hindi — Madhur (Male)</option><option value="hi-IN-SwaraNeural">Hindi — Swara (Female)</option><option value="ur-PK-AsadNeural">Urdu — Asad (Male)</option><option value="ur-PK-UzmaNeural">Urdu — Uzma (Female)</option><option value="en-IN-PrabhatNeural">English India — Prabhat (Male)</option><option value="en-IN-NeerjaNeural">English India — Neerja (Female)</option><option value="pa-IN-GurpreetNeural">Punjabi — Gurpreet (Male)</option><option value="pa-IN-OjaswiNeural">Punjabi — Ojaswi (Female)</option></select><button class="full" onclick="renderVideo()">CREATE MP4 VIDEO</button><div id="renderResult" class="status"></div></section>
 <section class="card"><h3>📁 My Projects</h3><button class="secondary" onclick="loadProjects()">REFRESH PROJECTS</button><div id="projectsList" class="note"></div></section>
-<section class="card"><h3>🌐 AI Websites</h3><p>20 AI वेबसाइटों को सीधे खोलें। इनकी मुफ्त सुविधाएँ/सीमाएँ वेबसाइट के अनुसार बदल सकती हैं।</p><button class="secondary" onclick="loadWebsites()">LOAD AI WEBSITES</button><div id="websitesList" class="note"></div></section>
+<section class="card"><h3>🌐 Free AI Websites & Tools</h3><p>ChatGPT Free, Gemini, Copilot और दूसरे AI के वेब संस्करण खोलें। हर सेवा की मुफ्त सीमा अलग है; कुछ सुविधाएँ paid हो सकती हैं।</p><button class="secondary" onclick="loadWebsites()">LOAD AI WEBSITES</button><div id="websitesList" class="note"></div></section>
 <section class="card"><h3>ℹ️ सिस्टम जानकारी</h3><p class="note">स्क्रिप्ट जनरेटर अभी offline template-based draft बनाता है, ChatGPT API नहीं। वीडियो में फिलहाल टेक्स्ट कार्ड और चुनी हुई Edge TTS आवाज़ होती है; AI-generated character animation, lip-sync और cinematic clips अभी शामिल नहीं हैं।</p><p class="note">MP4 बनाने के लिए सर्वर पर FFmpeg और इंटरनेट से Edge TTS voice की जरूरत है। Voice & Video Studio में Hindi, Urdu, English India और Punjabi आवाज़ें चुनी जा सकती हैं।</p></section>
 </div></div><footer>AKRAM AI COMEDY STUDIO © 2026</footer>
 <script>
@@ -180,7 +180,7 @@ async function loadWebsites(){
  try{const d=await api("/api/websites");box.innerHTML="";d.websites.forEach(w=>{const div=document.createElement("div");div.className="listitem";const a=document.createElement("a");a.href=w.url;a.target="_blank";a.rel="noopener";a.textContent=w.name+" — "+w.category;div.appendChild(a);box.appendChild(div)})}catch(e){box.textContent=e.message}
 }
 async function logout(){try{await fetch("/logout",{method:"POST"})}finally{window.location.replace("/login")}}
-init();
+// init() is called after the full page (including the AI panel) is parsed.
 </script>
 <!-- AKRAM_AI_PANEL_V1 -->
 <section class="panel" style="margin:24px 0;padding:20px;border:1px solid #c9a84c;border-radius:14px;background:#10291e">
@@ -216,6 +216,9 @@ async function akGenerateCharacter(){
  try{const projectId=document.getElementById('akAiProject').value;if(!projectId)throw new Error('पहले Project बनाएँ या चुनें।');const d=await akAiCall('/api/ai/character-image',{project_id:projectId,prompt:document.getElementById('akAiCharacter').value});const im=document.getElementById('akAiImage');im.src=d.url+'?v='+Date.now();im.style.display='block';document.getElementById('characterProject').value=projectId;document.getElementById('characterImageUrl').value=d.url;msg.textContent='Cloud में सेव: '+d.filename+' — अब Character Form में SAVE CHARACTER दबाएँ।';}
  catch(e){msg.textContent='Error: '+e.message;}
 }
+</script>
+<script>
+init();
 </script>
 
 </body></html>
